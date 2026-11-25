@@ -17,20 +17,27 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.security.SecureRandom;
 import java.time.LocalDateTime;
 import java.util.List;
-import java.util.UUID;
 
 @Service
 @RequiredArgsConstructor
 @FieldDefaults(level = AccessLevel.PRIVATE, makeFinal = true)
 public class PasswordResetService {
 
+    static final SecureRandom SECURE_RANDOM = new SecureRandom();
+
     PasswordResetRepository passwordResetRepository;
     AccountRepository accountRepository;
     PasswordResetMapper passwordResetMapper;
     PasswordEncoder passwordEncoder;
     EmailService emailService;
+
+    private String generateSixDigitCode() {
+        int number = SECURE_RANDOM.nextInt(1_000_000);
+        return String.format("%06d", number);
+    }
 
     @Transactional
     public PasswordResetResponse createResetToken(ForgotPasswordRequest request) {
@@ -50,7 +57,7 @@ public class PasswordResetService {
 
         String token;
         do {
-            token = UUID.randomUUID().toString();
+            token = generateSixDigitCode();
         } while (passwordResetRepository.existsByToken(token));
 
         PasswordReset passwordReset = PasswordReset.builder()

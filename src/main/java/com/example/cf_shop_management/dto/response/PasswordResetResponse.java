@@ -13,7 +13,6 @@ import java.time.LocalDateTime;
 @FieldDefaults(level = AccessLevel.PRIVATE)
 public class PasswordResetResponse {
     Long id;
-    String token;   // remove vi se gui token qua email
     LocalDateTime expiresAt;
     Boolean isUsed;
     Long accountId;

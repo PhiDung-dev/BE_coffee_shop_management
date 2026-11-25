@@ -1,11 +1,13 @@
 package com.example.cf_shop_management.service;
 
+import com.example.cf_shop_management.dto.request.PaymentUpdateRequest;
 import com.example.cf_shop_management.dto.response.VNPayReturnResponse;
 import com.example.cf_shop_management.dto.response.VNPayUrlResponse;
 import com.example.cf_shop_management.entity.Order;
 import com.example.cf_shop_management.entity.Payment;
 import com.example.cf_shop_management.exception.AppException;
 import com.example.cf_shop_management.exception.ErrorCode;
+import com.example.cf_shop_management.repository.OrderRepository;
 import com.example.cf_shop_management.repository.PaymentRepository;
 import com.example.cf_shop_management.util.VNPayUtil;
 import jakarta.servlet.http.HttpServletRequest;
@@ -36,6 +38,8 @@ import java.util.Map;
 public class VNPayService {
 
     PaymentRepository paymentRepository;
+    OrderRepository orderRepository;
+    PaymentService paymentService;
 
     @NonFinal
     @Value("${vnpay.tmn-code}")
@@ -71,7 +75,6 @@ public class VNPayService {
             throw new AppException(ErrorCode.PAYMENT_INVALID_AMOUNT);
         }
 
-        // VNPay tính đơn vị VND * 100 để tạo mã QR khóa đúng số tiền
         long amountInVndCents = payment.getAmount()
                 .multiply(BigDecimal.valueOf(100))
                 .longValue();
@@ -133,7 +136,7 @@ public class VNPayService {
                 .build();
     }
 
-    @Transactional(readOnly = true)
+    @Transactional
     public VNPayReturnResponse processReturnUrl(Map<String, String> queryParams) {
         String receivedHash = queryParams.get("vnp_SecureHash");
         if (receivedHash == null || receivedHash.isBlank()) {
@@ -171,6 +174,36 @@ public class VNPayService {
         BigDecimal amount = BigDecimal.valueOf(rawAmount).divide(BigDecimal.valueOf(100));
 
         boolean isSuccess = "00".equals(responseCode) && "00".equals(transactionStatus);
+        String currentPaymentStatus = payment != null ? payment.getStatus() : null;
+
+        // Cập nhật trạng thái DB ngay khi Return URL hợp lệ (hỗ trợ cả localhost khi chưa có IPN)
+        if (payment != null && payment.getAmount() != null && payment.getAmount().compareTo(amount) == 0) {
+            if (isSuccess && !"SUCCESS".equalsIgnoreCase(payment.getStatus())) {
+                PaymentUpdateRequest updateRequest = PaymentUpdateRequest.builder()
+                        .status("SUCCESS")
+                        .transactionCode(transactionNo)
+                        .build();
+                paymentService.updatePayment(payment.getId(), updateRequest);
+                currentPaymentStatus = "SUCCESS";
+
+                Order order = payment.getOrder();
+                if (order != null && order.getFinalAmount() != null) {
+                    BigDecimal totalPaid = paymentRepository.sumPaidAmountByOrderId(order.getId());
+                    if (totalPaid.compareTo(order.getFinalAmount()) >= 0
+                            && "PENDING".equalsIgnoreCase(order.getStatus())) {
+                        order.setStatus("CONFIRMED");
+                        orderRepository.save(order);
+                    }
+                }
+            } else if (!isSuccess && "PENDING".equalsIgnoreCase(payment.getStatus())) {
+                PaymentUpdateRequest updateRequest = PaymentUpdateRequest.builder()
+                        .status("FAILED")
+                        .transactionCode(transactionNo)
+                        .build();
+                paymentService.updatePayment(payment.getId(), updateRequest);
+                currentPaymentStatus = "FAILED";
+            }
+        }
 
         return VNPayReturnResponse.builder()
                 .validSignature(true)
@@ -182,7 +215,7 @@ public class VNPayService {
                 .transactionNo(transactionNo)
                 .bankCode(bankCode)
                 .amount(amount)
-                .paymentStatus(payment != null ? payment.getStatus() : null)
+                .paymentStatus(currentPaymentStatus)
                 .build();
     }
 
