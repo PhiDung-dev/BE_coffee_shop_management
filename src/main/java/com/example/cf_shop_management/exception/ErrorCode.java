@@ -68,7 +68,10 @@ public enum ErrorCode {
     TABLE_NOT_EXISTED(1054, "Không tìm thấy bàn", HttpStatus.NOT_FOUND),
     TABLE_NUMBER_EXISTED(1055, "Số bàn đã tồn tại", HttpStatus.BAD_REQUEST),
     AREA_NOT_EXISTED(1056, "Không tìm thấy khu vực", HttpStatus.NOT_FOUND),
-    UNAUTHENTICATED(1057, "sai tai khoan hoac mat khau", HttpStatus.UNAUTHORIZED);
+    RATING_NOT_FOUND(1061, "Không tìm thấy đánh giá", HttpStatus.NOT_FOUND),
+    RATING_ALREADY_EXISTED(1062, "Bạn đã đánh giá món này trong đơn hàng rồi", HttpStatus.BAD_REQUEST),
+    RATING_NOT_ALLOWED(1063, "Chỉ được đánh giá món sau khi đơn hàng của bạn đã hoàn tất", HttpStatus.BAD_REQUEST),
+    UNAUTHENTICATED(1059, "sai tai khoan hoac mat khau", HttpStatus.UNAUTHORIZED),
     ;
 
     int code;
